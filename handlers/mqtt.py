@@ -227,10 +227,14 @@ class MQTTHandler:
         try:
             # Check if this is an echo of our own message (Firmware needs this to generate Implicit ACKs)
             is_echo = False
+            # Who published this envelope: a downlink another client (a bot, a host tool)
+            # addresses to this gateway carries the sender's id, not ours.
+            from_other_gateway = False
             try:
                 envelope = mqtt_pb2.ServiceEnvelope()
                 envelope.ParseFromString(message.payload)
                 if envelope.gateway_id:
+                    from_other_gateway = not (self.node_id and envelope.gateway_id in (self.node_id, self.prefixed_node_id))
                     if self.node_id and (envelope.gateway_id == self.node_id or envelope.gateway_id == self.prefixed_node_id):
                         packet = envelope.packet
                         # Only allow echo bypass for packets that are eligible for Implicit ACKs
@@ -244,8 +248,10 @@ class MQTTHandler:
             if "/stat/" in message.topic:
                 return
 
-            # Topic check loop prevention (Bypass for echoes so firmware gets its ACK)
-            if self.node_id and message.topic.endswith(self.prefixed_node_id) and not is_echo:
+            # Topic check loop prevention (Bypass for echoes so firmware gets its ACK).
+            # Only our own uplinks are dropped: a message under our id whose envelope names
+            # another gateway is a downlink addressed to this gateway, and must reach the radio.
+            if self.node_id and message.topic.endswith(self.prefixed_node_id) and not is_echo and not from_other_gateway:
                  logger.debug("🛡️ Ignoring own MQTT message (Loop protection): %s", message.topic)
                  return
 
