@@ -1,3 +1,10 @@
+# Release v1.6.8
+
+## 🐛 Bug Fixes
+- **Gateway-Addressed Downlink Fix**: Fixed an issue where topic-based loop protection dropped downlink `ServiceEnvelope` messages published to this gateway's own topic (`msh/<region>/2/e/<channel>/!<gateway_id>`) by another client or host tool. Loop protection now checks `envelope.gateway_id` case-insensitively and only drops messages originating from this gateway (or missing/unparseable envelopes), while preserving the implicit-ACK echo bypass and downstream deduplication/channel checks (fixes Issue #74, PR #75).
+
+---
+
 # Release v1.6.7
 
 ## 🐛 Bug Fixes
