@@ -226,17 +226,22 @@ class MQTTHandler:
         """Handle incoming MQTT messages."""
         try:
             # Check if this is an echo of our own message (Firmware needs this to generate Implicit ACKs)
+            # or a downlink addressed to this gateway from another client.
             is_echo = False
+            from_other_gateway = False
             try:
                 envelope = mqtt_pb2.ServiceEnvelope()
                 envelope.ParseFromString(message.payload)
-                if envelope.gateway_id:
-                    if self.node_id and (envelope.gateway_id == self.node_id or envelope.gateway_id == self.prefixed_node_id):
+                if self.node_id and envelope.gateway_id:
+                    own_ids = (self.node_id.lower(), self.prefixed_node_id.lower())
+                    if envelope.gateway_id.lower() in own_ids:
                         packet = envelope.packet
                         # Only allow echo bypass for packets that are eligible for Implicit ACKs
                         if packet.HasField("encrypted") or \
                            (packet.HasField("decoded") and packet.decoded.request_id):
                             is_echo = True
+                    else:
+                        from_other_gateway = True
             except Exception:
                 pass
 
@@ -244,8 +249,10 @@ class MQTTHandler:
             if "/stat/" in message.topic:
                 return
 
-            # Topic check loop prevention (Bypass for echoes so firmware gets its ACK)
-            if self.node_id and message.topic.endswith(self.prefixed_node_id) and not is_echo:
+            # Topic check loop prevention (Bypass for echoes so firmware gets its ACK).
+            # Only our own uplinks are dropped: a message under our id whose envelope names
+            # another gateway is a downlink addressed to this gateway, and must reach the radio.
+            if self.node_id and message.topic.endswith(self.prefixed_node_id) and not is_echo and not from_other_gateway:
                  logger.debug("🛡️ Ignoring own MQTT message (Loop protection): %s", message.topic)
                  return
 
