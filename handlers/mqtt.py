@@ -226,21 +226,22 @@ class MQTTHandler:
         """Handle incoming MQTT messages."""
         try:
             # Check if this is an echo of our own message (Firmware needs this to generate Implicit ACKs)
+            # or a downlink addressed to this gateway from another client.
             is_echo = False
-            # Who published this envelope: a downlink another client (a bot, a host tool)
-            # addresses to this gateway carries the sender's id, not ours.
             from_other_gateway = False
             try:
                 envelope = mqtt_pb2.ServiceEnvelope()
                 envelope.ParseFromString(message.payload)
-                if envelope.gateway_id:
-                    from_other_gateway = not (self.node_id and envelope.gateway_id in (self.node_id, self.prefixed_node_id))
-                    if self.node_id and (envelope.gateway_id == self.node_id or envelope.gateway_id == self.prefixed_node_id):
+                if self.node_id and envelope.gateway_id:
+                    own_ids = (self.node_id.lower(), self.prefixed_node_id.lower())
+                    if envelope.gateway_id.lower() in own_ids:
                         packet = envelope.packet
                         # Only allow echo bypass for packets that are eligible for Implicit ACKs
                         if packet.HasField("encrypted") or \
                            (packet.HasField("decoded") and packet.decoded.request_id):
                             is_echo = True
+                    else:
+                        from_other_gateway = True
             except Exception:
                 pass
 

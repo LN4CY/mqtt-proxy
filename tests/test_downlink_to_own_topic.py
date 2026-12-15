@@ -68,3 +68,8 @@ def test_unparsable_payload_under_own_id_still_dropped():
     msg.retain = False
     handler._on_message(None, None, msg)
     callback.assert_not_called()
+
+
+def test_own_uplink_with_uppercase_gateway_id_still_dropped():
+    callback = _deliver("!MYNODE", _nodeinfo)
+    callback.assert_not_called()
